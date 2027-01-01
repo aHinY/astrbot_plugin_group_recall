@@ -1,0 +1,6 @@
+name: astrbot_plugin_group_recall
+display_name: 群聊接话与往事
+desc: 用判断模型决定是否接话，复用原生群聊上下文和回复流程，可按群整理和回忆历史事件。
+version: v1.0.1
+author: local
+astrbot_version: ">=4.30.5"

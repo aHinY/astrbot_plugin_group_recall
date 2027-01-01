@@ -1,0 +1,192 @@
+{
+  "judge_mode": {
+    "type": "string",
+    "description": "判断方式",
+    "options": [
+      "decision",
+      "llm"
+    ],
+    "labels": [
+      "判断模型（Decision）",
+      "普通对话模型（LLM）"
+    ],
+    "default": "decision",
+    "hint": "替换原生概率判断，原生主动回复开关和白名单仍生效。请将原生回复概率设为 0，便于停用时安全回退。"
+  },
+  "decision_provider_id": {
+    "type": "string",
+    "description": "判断提供商",
+    "_special": "select_provider_decision",
+    "default": "",
+    "condition": {
+      "judge_mode": "decision"
+    },
+    "hint": "留空使用当前默认判断提供商。指定项失效时跳过，不自动切换。"
+  },
+  "threshold": {
+    "type": "float",
+    "description": "肯定概率下限",
+    "default": 0.75,
+    "slider": {
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+    },
+    "condition": {
+      "judge_mode": "decision"
+    },
+    "hint": "模型的肯定概率达到此值才接话。越高越谨慎。"
+  },
+  "chat_provider_id": {
+    "type": "string",
+    "description": "用于判断的对话模型",
+    "_special": "select_provider",
+    "default": "",
+    "condition": {
+      "judge_mode": "llm"
+    },
+    "hint": "留空使用本会话的对话提供商。只有完整返回 REPLY 时才接话。"
+  },
+  "judge_prompt": {
+    "type": "text",
+    "description": "判断标准",
+    "default": "你是群聊中的一名成员。考虑给定的人格、刚才的讨论和最新消息。此刻主动接话是否自然，能否对交流有帮助？\n有人延续与你的对话、间接提到你，或向全群提出了尚未解决的问题，倾向于参与。你有相关经验、能补充有价值的信息时也可以接话。\n群友明确在对别人说话、问题已有人回答、在重复刷屏或你刚刚连续发言时，优先保持沉默。不要只因为出现问号就参与。",
+    "hint": "只填写判断标准。插件会单独提供上下文，并按模式指定输出格式。"
+  },
+  "judge_timeout": {
+    "type": "int",
+    "description": "判断超时（秒）",
+    "default": 5,
+    "slider": {
+      "min": 1,
+      "max": 30,
+      "step": 1
+    }
+  },
+  "use_persona": {
+    "type": "bool",
+    "description": "向判断模型提供当前人格描述",
+    "default": true,
+    "hint": "开启时最多将 2000 字人格提示发送到判断提供商。"
+  },
+  "judge_max_messages": {
+    "type": "int",
+    "description": "判断时读取的历史条数",
+    "default": 15,
+    "slider": {
+      "min": 0,
+      "max": 80,
+      "step": 1
+    },
+    "hint": "来自原生尚未消费的上下文，不含当前消息。无需攒满。"
+  },
+  "max_message_chars": {
+    "type": "int",
+    "description": "判断时每条消息的最大字符数",
+    "default": 300,
+    "slider": {
+      "min": 30,
+      "max": 1500,
+      "step": 10
+    }
+  },
+  "min_judge_interval": {
+    "type": "int",
+    "description": "同一会话判断间隔（秒）",
+    "default": 3,
+    "slider": {
+      "min": 0,
+      "max": 120,
+      "step": 1
+    }
+  },
+  "cooldown_seconds": {
+    "type": "int",
+    "description": "主动回复发送后冷却（秒）",
+    "default": 15,
+    "hint": "设为 0 不冷却。不会阻止正常 @ 回复。"
+  },
+  "max_replies_per_hour": {
+    "type": "int",
+    "description": "每个会话每小时主动回复上限",
+    "default": 0,
+    "hint": "0 为不限，按最近 60 分钟成功发送的主动回复计数。"
+  },
+  "debug": {
+    "type": "bool",
+    "description": "记录判断和记忆运行日志",
+    "default": false,
+    "hint": "仅记录处理结果、耗时、条数和跳过原因，不记录群聊原文。"
+  },
+  "memory": {
+    "type": "object",
+    "description": "群聊事件记忆",
+    "hint": "需开启原生“持久化群聊消息记录”。启用后将群聊文本分批发送给摘要模型，事件摘要独立保存，原文被裁剪后仍然保留。",
+    "items": {
+      "enable": {
+        "type": "bool",
+        "description": "启用事件记忆",
+        "default": false,
+        "hint": "首次收到消息时会处理本群尚存的原生历史，可能产生多次模型费用。"
+      },
+      "whitelist": {
+        "type": "list",
+        "description": "记忆白名单",
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "hint": "填入群号或 /sid 得到的完整会话 ID。留空继承原生主动回复白名单。两处均空时包含所有启用本插件和持久化的群。"
+      },
+      "provider_id": {
+        "type": "string",
+        "description": "摘要对话模型",
+        "_special": "select_provider",
+        "default": "",
+        "hint": "需要按提示返回 JSON。留空使用当前会话的对话提供商。"
+      },
+      "batch_size": {
+        "type": "int",
+        "description": "每批原生记录条数",
+        "default": 40,
+        "slider": {
+          "min": 5,
+          "max": 100,
+          "step": 1
+        }
+      },
+      "idle_minutes": {
+        "type": "int",
+        "description": "静默整理等待（分钟）",
+        "default": 10,
+        "slider": {
+          "min": 1,
+          "max": 120,
+          "step": 1
+        },
+        "hint": "消息不足一批时，群聊安静一段时间后整理。"
+      },
+      "max_events": {
+        "type": "int",
+        "description": "每个会话保留的最大事件数",
+        "default": 200,
+        "slider": {
+          "min": 10,
+          "max": 500,
+          "step": 10
+        }
+      },
+      "recall_limit": {
+        "type": "int",
+        "description": "每次最多回忆的事件数",
+        "default": 3,
+        "slider": {
+          "min": 1,
+          "max": 5,
+          "step": 1
+        },
+        "hint": "仅向正式请求附加匹配的摘要，正文总长不超过 500 字。"
+      }
+    }
+  }
+}
