@@ -76,11 +76,12 @@ _STOP = {
 }
 
 
-def number(value, default: int, low: int, high: int) -> int:
+def number(value, default: int, low: int, high: int | None = None) -> int:
     try:
-        return min(high, max(low, int(value)))
+        result = max(low, int(value))
     except (TypeError, ValueError, OverflowError):
         return default
+    return result if high is None else min(high, result)
 
 
 def zone(name: str) -> tzinfo:

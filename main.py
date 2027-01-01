@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import sys
 from itertools import islice
 from pathlib import Path
@@ -55,6 +56,7 @@ class Main(Star):
 
     async def initialize(self):
         self.memory = GroupMemory(self)
+        await self.memory.migrate_legacy(self.plugin_id)
         self.judge.attach(self.context.get_registered_star("astrbot"))
 
     @filter.on_astrbot_loaded()
@@ -104,6 +106,7 @@ class Main(Star):
     async def observed_reply(self, event: AstrMessageEvent, response: LLMResponse):
         """Check for the native bot history row after the core response hook."""
         if response.completion_text or response.result_chain:
+            self.judge.answered(event, response)
             self._notify(event)
 
     @filter.on_llm_request(priority=100)
@@ -115,9 +118,10 @@ class Main(Star):
         source = getattr(
             event.get_extra("provider_request"), "_plugin_id", None
         ) or getattr(req, "_plugin_id", None)
-        if source and source != self.judge.builtin_id:
+        native = not source or source == self.judge.builtin_id
+        self.judge.requested(event, native=native)
+        if not native:
             return
-        self.judge.requested(event)
         if not self.memory or not self.memory.options.get("enable"):
             return
         try:
@@ -183,6 +187,22 @@ class Main(Star):
         events = state["events"]
         if action == "状态":
             flags = []
+            try:
+                probability = self.judge.gate_probability
+                gate = (
+                    "关闭" if probability is None else f"开启 · {probability * 100:g}%"
+                )
+            except (TypeError, ValueError, OverflowError):
+                gate = "配置无效，请填写 0～1"
+            level = logging.getLevelName(self.logger.getEffectiveLevel())
+            if not self.config.get("debug"):
+                logs = "关闭"
+            elif not self.logger.isEnabledFor(logging.INFO):
+                logs = f"开启 · {level} 会过滤判断结果"
+            else:
+                logs = f"开启 · {level}"
+                if self.judge.verbose and self.config.get("debug_content"):
+                    logs += "（包含原文）"
             if not self.judge.installed:
                 flags.append("未接管，检查插件冲突及版本")
             if not active["enable"]:
@@ -208,6 +228,8 @@ class Main(Star):
             return "\n".join(
                 [
                     f"接话判断：{self.config.get('judge_mode', 'decision')} · {'已接管' if self.judge.installed else '未接管'}",
+                    f"判断前概率筛选：{gate}",
+                    f"判断日志：{logs}",
                     f"事件记忆：{'开启' if allowed else '未启用或不在范围'} · {len(events)} 件 · 进度 {state['cursor']}",
                     *flags,
                     HELP,

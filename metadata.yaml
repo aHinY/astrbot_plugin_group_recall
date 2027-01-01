@@ -1,6 +1,22 @@
 name: astrbot_plugin_group_recall
 display_name: 群聊接话与往事
-desc: 用判断模型决定是否接话，复用原生群聊上下文和回复流程，可按群整理和回忆历史事件。
-version: v1.0.1
-author: local
+author: aHinY
+version: "v1.0.5"
+short_desc: 让机器人读懂群聊追问，适时接话，记住群里的约定和往事。
+desc: |-
+  结合近期群聊和机器人自己的回复，由 Decision 或普通对话模型判断是否接话，正式回复沿用 AstrBot 的会话和人格。
+  可在判断前按概率筛选，减少模型调用。启用事件记忆后，机器人能在上下文窗口之外回忆群里的约定、改期和问题处理经过。
+category: ai_context
+tags:
+  - 主动回复
+  - 群聊
+  - 上下文感知
+  - 长期记忆
+  - LLM
 astrbot_version: ">=4.30.5"
+repo: https://github.com/aHinY/astrbot_plugin_group_recall
+social_link: https://github.com/aHinY
+links:
+  homepage: https://github.com/aHinY/astrbot_plugin_group_recall
+  documentation: https://github.com/aHinY/astrbot_plugin_group_recall/blob/main/README.md
+  issues: https://github.com/aHinY/astrbot_plugin_group_recall/issues

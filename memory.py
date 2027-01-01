@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import json
+import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -21,6 +22,8 @@ from .events import (
 )
 
 PREFIX = "events.v1:"
+LEGACY_PLUGIN_ID = "local/astrbot_plugin_group_recall"
+MIGRATION_KEY = "migration.local.events.v1"
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,33 @@ class GroupMemory:
         self.locks = WeakValueDictionary()
         self.slots = asyncio.Semaphore(2)
         self.closed = False
+
+    async def migrate_legacy(self, plugin_id: str) -> None:
+        """Copy v1.0.0–v1.0.4 event records once, before any workers start."""
+        if plugin_id != "ahiny/astrbot_plugin_group_recall" or await self.storage.get(
+            MIGRATION_KEY, False
+        ):
+            return
+        from astrbot.core import sp
+
+        copied = 0
+        for row in await sp.range_get_async("plugin", LEGACY_PLUGIN_ID):
+            if not row.key.startswith(PREFIX):
+                continue
+            # Never replace later edits or cleared histories, even after a retry.
+            if await self.storage.get(row.key, None) is not None:
+                continue
+            state = row.value.get("val")
+            if (
+                not isinstance(state, dict)
+                or not {"cursor", "events", "gap"} <= state.keys()
+            ):
+                continue
+            await self.storage.set(row.key, state)
+            copied += 1
+        await self.storage.set(MIGRATION_KEY, True)
+        if copied:
+            self.logger.info("Migrated group event memory for %d sessions", copied)
 
     @property
     def options(self):
@@ -158,7 +188,7 @@ class GroupMemory:
         failures = 0
         try:
             while self.allowed(scope):
-                idle = number(self.options.get("idle_minutes"), 10, 1, 120) * 60
+                idle = number(self.options.get("idle_minutes"), 10, 1) * 60
                 flush = pending.force or time.monotonic() >= pending.last + idle
                 pending.force = False
                 pending.signal.clear()
@@ -224,6 +254,14 @@ class GroupMemory:
     async def _drain(self, scope: Scope, flush: bool) -> int:
         state = await self.read(scope)
         rows, gap = await self._history(scope, state["cursor"])
+        if self.config.get("debug"):
+            self.logger.debug(
+                "Memory batch group=%r cursor=%d pending=%d flush=%s",
+                scope.group,
+                state["cursor"],
+                len(rows),
+                flush,
+            )
         if not state["cursor"] and rows:
             # Persist the scope even if the first batch is still waiting for idle.
             async with self.locks.setdefault(scope, asyncio.Lock()):
@@ -300,6 +338,10 @@ class GroupMemory:
     async def recall(self, scope, message, recent):
         state = await self.read(scope)
         if not state["events"]:
+            if self.config.get("debug"):
+                self.logger.debug(
+                    "Memory recall group=%r no stored events", scope.group
+                )
             return ""
         tz = zone(self.context.get_config(umo=scope.origin).get("timezone", ""))
         now = datetime.now(tz)
@@ -310,9 +352,21 @@ class GroupMemory:
             now,
             number(self.options.get("recall_limit"), 3, 1, 5),
         )
+        hint = render(matches, now)
         if self.config.get("debug"):
             self.logger.info("Memory matched %d events", len(matches))
-        return render(matches, now)
+            if self.logger.isEnabledFor(logging.DEBUG):
+                self.logger.debug(
+                    "Memory recall group=%r matched_ids=%s injected_chars=%d",
+                    scope.group,
+                    [item["id"] for item in matches],
+                    len(hint),
+                )
+                if hint and self.config.get("debug_content"):
+                    self.logger.debug(
+                        "Memory injected group=%r text=%r", scope.group, hint
+                    )
+        return hint
 
     async def edit(self, scope: Scope, uid: str | None) -> str:
         """Delete one event, or clear through the newest native record."""

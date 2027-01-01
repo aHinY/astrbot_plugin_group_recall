@@ -13,6 +13,23 @@
     "default": "decision",
     "hint": "替换原生概率判断，原生主动回复开关和白名单仍生效。请将原生回复概率设为 0，便于停用时安全回退。"
   },
+  "probability_gate_enabled": {
+    "type": "bool",
+    "description": "启用判断前概率筛选",
+    "default": false,
+    "hint": "通过白名单、冷却等检查后先抽样，命中才请求判断模型。未命中仍按原生配置记录消息。两种判断方式都支持。"
+  },
+  "judge_probability": {
+    "type": "float",
+    "description": "进入模型判断的概率",
+    "default": 0.3,
+    "min": 0,
+    "max": 1,
+    "condition": {
+      "probability_gate_enabled": true
+    },
+    "hint": "0～1。填 0.3 表示每条符合条件的消息有 30% 机会请求判断模型，是否回复仍由模型决定。0 全部跳过，1 全部送判。原生回复概率仍建议设为 0。"
+  },
   "decision_provider_id": {
     "type": "string",
     "description": "判断提供商",
@@ -78,7 +95,7 @@
       "max": 80,
       "step": 1
     },
-    "hint": "来自原生尚未消费的上下文，不含当前消息。无需攒满。"
+    "hint": "最近的群友发言和机器人回复合计条数，不含当前消息。需开启原生“群聊消息记录注入上下文”。设为 0 不传历史，无需开启持久化或事件记忆。"
   },
   "max_message_chars": {
     "type": "int",
@@ -116,7 +133,16 @@
     "type": "bool",
     "description": "记录判断和记忆运行日志",
     "default": false,
-    "hint": "仅记录处理结果、耗时、条数和跳过原因，不记录群聊原文。"
+    "hint": "INFO 显示判定、耗时、跳过原因和记忆条数。将本插件的日志级别设为 DEBUG 可查看过滤原因、抽样值、模型判定详情和记忆匹配情况。"
+  },
+  "debug_content": {
+    "type": "bool",
+    "description": "在 DEBUG 日志中包含原文",
+    "default": false,
+    "condition": {
+      "debug": true
+    },
+    "hint": "仅在运行日志开启且插件级别为 DEBUG 时生效。可能记录群聊原文、昵称、人格提示、模型输出和注入的事件摘要。仅建议临时排查，分享日志前请脱敏。"
   },
   "memory": {
     "type": "object",
@@ -159,12 +185,9 @@
         "type": "int",
         "description": "静默整理等待（分钟）",
         "default": 10,
-        "slider": {
-          "min": 1,
-          "max": 120,
-          "step": 1
-        },
-        "hint": "消息不足一批时，群聊安静一段时间后整理。"
+        "min": 1,
+        "integer": true,
+        "hint": "手动输入正整数，不设上限。填 1440 表示连续 24 小时没有新消息后整理。新消息会重新计时，凑满一批则立即整理。"
       },
       "max_events": {
         "type": "int",
